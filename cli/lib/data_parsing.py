@@ -163,3 +163,26 @@ class InvertedIndex:
             pickle.dump(self.index, f)
         with open(os.path.join(cache_dir, 'docmap.pkl'), 'wb') as f:
             pickle.dump(self.docmap, f)
+
+    def load(self):
+        """
+        Load the index and document map from disk using pickle.
+
+        Files loaded: cache/index.pkl and cache/docmap.pkl
+
+        Raises:
+            FileNotFoundError: If either index.pkl or docmap.pkl doesn't exist
+        """
+        cache_dir = os.path.join(script_dir, '../..', 'cache')
+        index_path = os.path.join(cache_dir, 'index.pkl')
+        docmap_path = os.path.join(cache_dir, 'docmap.pkl')
+
+        if not os.path.exists(index_path):
+            raise FileNotFoundError(f"Index file not found: {index_path}")
+        if not os.path.exists(docmap_path):
+            raise FileNotFoundError(f"Document map file not found: {docmap_path}")
+
+        with open(index_path, 'rb') as f:
+            self.index = pickle.load(f)
+        with open(docmap_path, 'rb') as f:
+            self.docmap = pickle.load(f)
