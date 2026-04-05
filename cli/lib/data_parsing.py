@@ -1,6 +1,7 @@
 import json
 import os
 import string
+import pickle
 
 from nltk.stem import PorterStemmer
 
@@ -91,3 +92,36 @@ def search_movies(query):
                 break
 
     return results
+
+
+class InvertedIndex:
+    def __init__(self):
+        self.index = {}  # dict[str, set[int]]
+        self.docmap = {}  # dict[int, dict]
+
+    def __add_document(self, doc_id, text):
+        tokens = process_text(text)
+        for token in tokens:
+            if token not in self.index:
+                self.index[token] = set()
+            self.index[token].add(doc_id)
+
+    def get_documents(self, term):
+        term = term.lower()
+        if term in self.index:
+            return sorted(list(self.index[term]))
+        return []
+
+    def build(self):
+        for movie in data['movies']:
+            self.docmap[movie['id']] = movie
+            text = f"{movie['title']} {movie['description']}"
+            self.__add_document(movie['id'], text)
+
+    def save(self):
+        cache_dir = os.path.join(script_dir, '../..', 'cache')
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(os.path.join(cache_dir, 'index.pkl'), 'wb') as f:
+            pickle.dump(self.index, f)
+        with open(os.path.join(cache_dir, 'docmap.pkl'), 'wb') as f:
+            pickle.dump(self.docmap, f)
