@@ -2,7 +2,7 @@ import argparse
 import sys
 import os
 
-from lib.data_parsing import search_movies  # Import the search function from data_parsing
+from lib.data_parsing import search_movies, InvertedIndex  # Import the search function and InvertedIndex from data_parsing
 
 def main():
     """
@@ -16,6 +16,9 @@ def main():
     search_parser = subparsers.add_parser('search', help='Search movies using BM25')
     search_parser.add_argument('query', type=str, help='Search query')  # Require a query string
 
+    # Define the 'build' subcommand
+    build_parser = subparsers.add_parser('build', help='Build the inverted index')
+
     args = parser.parse_args()  # Parse command-line arguments
 
     match args.command:  # Match the command provided
@@ -27,6 +30,15 @@ def main():
                     print(f'{i}. {title}')  # Print each result
             else:  # If no results
                 print('No results found.')  # Inform user of no matches
+        case 'build':  # Handle the build command
+            index = InvertedIndex()
+            index.build()
+            index.save()
+            docs = index.get_documents('merida')
+            if docs:
+                print(f"First document ID for 'merida': {docs[0]}")
+            else:
+                print("No documents found for 'merida'")
         case _:  # Default case for invalid commands
             parser.print_help()  # Show help information
 
