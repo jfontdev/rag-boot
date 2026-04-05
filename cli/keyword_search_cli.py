@@ -2,7 +2,7 @@ import argparse
 import sys
 import os
 
-from lib.data_parsing import search_movies, InvertedIndex  # Import the search function and InvertedIndex from data_parsing
+from lib.data_parsing import process_text, InvertedIndex  # Import the search function and InvertedIndex from data_parsing
 
 def main():
     """
@@ -24,21 +24,35 @@ def main():
     match args.command:  # Match the command provided
         case 'search':  # Handle the search command
             print(f'Searching for: {args.query}')  # Display the query being searched
-            results = search_movies(args.query)  # Perform the search
-            if results:  # If results are found
-                for i, title in enumerate(results, 1):  # Number the results starting from 1
-                    print(f'{i}. {title}')  # Print each result
-            else:  # If no results
-                print('No results found.')  # Inform user of no matches
+            index = InvertedIndex()
+            try:
+                index.load()
+            except FileNotFoundError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
+
+            # Process query tokens and get matching documents
+            query_tokens = process_text(args.query)
+            matched_docs = set()
+            for token in query_tokens:
+                doc_ids = index.get_documents(token)
+                matched_docs.update(doc_ids)
+                if len(matched_docs) >= 5:
+                    break
+
+            # Limit to 5 results
+            matched_docs = sorted(list(matched_docs))[:5]
+
+            if matched_docs:
+                for i, doc_id in enumerate(matched_docs, 1):
+                    title = index.docmap[doc_id]['title']
+                    print(f'{i}. {title} (ID: {doc_id})')
+            else:
+                print('No results found.')
         case 'build':  # Handle the build command
             index = InvertedIndex()
             index.build()
             index.save()
-            docs = index.get_documents('merida')
-            if docs:
-                print(f"First document ID for 'merida': {docs[0]}")
-            else:
-                print("No documents found for 'merida'")
         case _:  # Default case for invalid commands
             parser.print_help()  # Show help information
 
