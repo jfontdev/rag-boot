@@ -1,6 +1,7 @@
 import json
 import os
 import string
+import pickle
 
 from nltk.stem import PorterStemmer
 
@@ -91,3 +92,74 @@ def search_movies(query):
                 break
 
     return results
+
+
+class InvertedIndex:
+    """
+    InvertedIndex class for efficient text search over movie documents.
+
+    This class maintains an inverted index mapping tokens to document IDs,
+    and a document map for quick access to full movie objects.
+    """
+
+    def __init__(self):
+        """Initialize the inverted index and document map."""
+        self.index = {}  # dict[str, set[int]]: token -> set of document IDs
+        self.docmap = {}  # dict[int, dict]: document ID -> movie object
+
+    def __add_document(self, doc_id, text):
+        """
+        Add a document to the inverted index.
+
+        Tokenizes the text and maps each token to the document ID.
+
+        Args:
+            doc_id (int): The unique identifier for the document
+            text (str): The text content to index
+        """
+        tokens = process_text(text)
+        for token in tokens:
+            if token not in self.index:
+                self.index[token] = set()
+            self.index[token].add(doc_id)
+
+    def get_documents(self, term):
+        """
+        Retrieve document IDs containing the given term.
+
+        Args:
+            term (str): The search term to look up
+
+        Returns:
+            list[int]: Sorted list of document IDs containing the term
+        """
+        term = term.lower()
+        if term in self.index:
+            return sorted(list(self.index[term]))
+        return []
+
+    def build(self):
+        """
+        Build the inverted index from all movies in the dataset.
+
+        Processes each movie's title and description, storing the full
+        movie object in docmap and indexing the combined text.
+        """
+        for movie in data['movies']:
+            self.docmap[movie['id']] = movie
+            text = f"{movie['title']} {movie['description']}"
+            self.__add_document(movie['id'], text)
+
+    def save(self):
+        """
+        Save the index and document map to disk using pickle.
+
+        Creates the cache directory if it doesn't exist.
+        Files saved: cache/index.pkl and cache/docmap.pkl
+        """
+        cache_dir = os.path.join(script_dir, '../..', 'cache')
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(os.path.join(cache_dir, 'index.pkl'), 'wb') as f:
+            pickle.dump(self.index, f)
+        with open(os.path.join(cache_dir, 'docmap.pkl'), 'wb') as f:
+            pickle.dump(self.docmap, f)
