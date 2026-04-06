@@ -2,6 +2,7 @@ import json
 import os
 import string
 import pickle
+import math
 from collections import Counter
 
 from nltk.stem import PorterStemmer
@@ -156,6 +157,24 @@ class InvertedIndex:
         token = tokens[0]
         return self.term_frequencies.get(doc_id, Counter()).get(token, 0)
 
+    def get_bm25_idf(self, term: str) -> float:
+        """Return the BM25 IDF score for a single term.
+
+        Uses the BM25 IDF formula:
+        log((N - df + 0.5) / (df + 0.5) + 1)
+        where N is total document count and df is document frequency.
+        """
+        tokens = process_text(term)
+        if len(tokens) != 1:
+            raise ValueError("Expected exactly one token for BM25 IDF lookup")
+
+        token = tokens[0]
+        total_doc_count = len(self.docmap)
+        term_match_doc_count = len(self.get_documents(token))
+        return math.log(
+            ((total_doc_count - term_match_doc_count + 0.5) / (term_match_doc_count + 0.5)) + 1
+        )
+
     def build(self):
         """
         Build the inverted index from all movies in the dataset.
@@ -212,3 +231,10 @@ class InvertedIndex:
             self.docmap = pickle.load(f)
         with open(term_freq_path, 'rb') as f:
             self.term_frequencies = pickle.load(f)
+
+
+def bm25_idf_command(term: str) -> float:
+    """Load the index from disk and return BM25 IDF for a single term."""
+    index = InvertedIndex()
+    index.load()
+    return index.get_bm25_idf(term)

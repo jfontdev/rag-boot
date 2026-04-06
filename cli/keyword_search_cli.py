@@ -2,7 +2,7 @@ import argparse
 import sys
 import math
 
-from lib.data_parsing import process_text, InvertedIndex  # Import the search function and InvertedIndex from data_parsing
+from lib.data_parsing import process_text, InvertedIndex, bm25_idf_command  # Import helpers from data_parsing
 
 def main():
     """
@@ -32,6 +32,10 @@ def main():
     tfidf_parser = subparsers.add_parser('tfidf', help='Print TF-IDF score for a document term')
     tfidf_parser.add_argument('doc_id', type=int, help='Document ID')
     tfidf_parser.add_argument('term', type=str, help='Term to look up')
+
+    # Define the 'bm25idf' subcommand
+    bm25_idf_parser = subparsers.add_parser('bm25idf', help='Get BM25 IDF score for a given term')
+    bm25_idf_parser.add_argument('term', type=str, help='Term to get BM25 IDF score for')
 
     args = parser.parse_args()  # Parse command-line arguments
 
@@ -116,6 +120,13 @@ def main():
                 tf_idf = tf_count * idf
                 print(f"TF-IDF score of '{args.term}' in document '{args.doc_id}': {tf_idf:.2f}")
             except ValueError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
+        case 'bm25idf':  # Handle the bm25idf command
+            try:
+                bm25idf = bm25_idf_command(args.term)
+                print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
+            except (FileNotFoundError, ValueError) as e:
                 print(f"Error: {e}")
                 sys.exit(1)
         case _:  # Default case for invalid commands

@@ -10,6 +10,6 @@ Key points for Copilot and reviewers:
 - Keep changes easy to follow and educational rather than overly clever.
 - Favor clear, explicit comments around indexing, tokenization, and term frequency logic.
 - Use simple persistence with `pickle` in the `cache/` directory for the inverted index, document map, and term frequencies.
-- Add CLI helpers that demonstrate how to build, query, and inspect the index, including TF, IDF, and TF-IDF scoring commands.
+- Add CLI helpers that demonstrate how to build, query, and inspect the index, including TF, IDF, TF-IDF, and BM25 IDF scoring commands.
 - When making updates, explain what the code does and why it is useful for learning RAG.
 - Keep documentation current after each task: update both `README.md` and `.github/copilot-instructions.md` when project behavior or capabilities change.
