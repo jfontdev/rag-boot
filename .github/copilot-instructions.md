@@ -16,5 +16,6 @@ Key points for Copilot and reviewers:
 - BM25 search examples should combine BM25 TF and BM25 IDF into full BM25 document scores, sum scores across query tokens, and expose a `bm25search` CLI command with configurable result limits.
 - BM25 document length normalization should use processed/indexed token counts so length stats align with term-frequency counters.
 - BM25 TF normalization should round the document-length ratio (`doc_len / avg_doc_len`) to a documented precision constant before applying `b` normalization.
+- Keep semantic search work isolated in `cli/semantic_search_cli.py` as a dedicated CLI entrypoint for embedding-based retrieval tasks.
 - When making updates, explain what the code does and why it is useful for learning RAG.
 - Keep documentation current after each task: update both `README.md` and `.github/copilot-instructions.md` when project behavior or capabilities change.

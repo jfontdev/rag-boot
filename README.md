@@ -12,6 +12,7 @@ The implementation starts with a simple inverted index over movie data, and adds
 - `bm25idf`: return the BM25 IDF score for a term using the stabilized formula `log((N - df + 0.5) / (df + 0.5) + 1)`
 - `bm25tf`: return the BM25 term-frequency component with saturation and document-length normalization using `(tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (doc_len / avg_doc_len)))` (defaults `k1=1.5`, `b=0.75`; CLI usage: `bm25tf <doc_id> <term> [k1] [b]`)
 - `bm25search`: return top documents ranked by full BM25 score, where each query term contributes `bm25_tf * bm25_idf` and per-document totals are summed across query tokens (CLI usage: `bm25search <query> [--limit N]`)
+- `semantic_search_cli.py`: starter semantic-search CLI scaffold used for upcoming embedding-based search steps
 
 Cache files are stored in `cache/` using `pickle` so the index can be reloaded quickly (`index.pkl`, `docmap.pkl`, `term_frequencies.pkl`, and `doc_lengths.pkl`). BM25 document length is tracked as the processed/indexed token count (after normalization, stop-word filtering, and stemming), matching the term-frequency token space.
 
