@@ -1,6 +1,6 @@
 import argparse
 import sys
-import os
+import math
 
 from lib.data_parsing import process_text, InvertedIndex  # Import the search function and InvertedIndex from data_parsing
 
@@ -23,6 +23,10 @@ def main():
     tf_parser = subparsers.add_parser('tf', help='Print term frequency for a document')
     tf_parser.add_argument('doc_id', type=int, help='Document ID')
     tf_parser.add_argument('term', type=str, help='Term to look up')
+
+    # Define the 'idf' subcommand
+    idf_parser = subparsers.add_parser('idf', help='Print inverse document frequency for a term')
+    idf_parser.add_argument('term', type=str, help='Term to look up')
 
     args = parser.parse_args()  # Parse command-line arguments
 
@@ -73,6 +77,20 @@ def main():
             except ValueError as e:
                 print(f"Error: {e}")
                 sys.exit(1)
+        case 'idf':  # Handle the idf command
+            index = InvertedIndex()
+            try:
+                index.load()
+            except FileNotFoundError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
+
+            processed_terms = process_text(args.term)
+            term = processed_terms[0] if len(processed_terms) == 1 else ''
+            total_doc_count = len(index.docmap)
+            term_match_doc_count = len(index.get_documents(term))
+            idf = math.log((total_doc_count + 1) / (term_match_doc_count + 1))
+            print(f"Inverse document frequency of '{args.term}': {idf:.2f}")
         case _:  # Default case for invalid commands
             parser.print_help()  # Show help information
 
