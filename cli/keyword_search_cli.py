@@ -28,6 +28,11 @@ def main():
     idf_parser = subparsers.add_parser('idf', help='Print inverse document frequency for a term')
     idf_parser.add_argument('term', type=str, help='Term to look up')
 
+    # Define the 'tfidf' subcommand
+    tfidf_parser = subparsers.add_parser('tfidf', help='Print TF-IDF score for a document term')
+    tfidf_parser.add_argument('doc_id', type=int, help='Document ID')
+    tfidf_parser.add_argument('term', type=str, help='Term to look up')
+
     args = parser.parse_args()  # Parse command-line arguments
 
     match args.command:  # Match the command provided
@@ -91,6 +96,28 @@ def main():
             term_match_doc_count = len(index.get_documents(term))
             idf = math.log((total_doc_count + 1) / (term_match_doc_count + 1))
             print(f"Inverse document frequency of '{args.term}': {idf:.2f}")
+        case 'tfidf':  # Handle the tfidf command
+            index = InvertedIndex()
+            try:
+                index.load()
+            except FileNotFoundError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
+
+            try:
+                tf_count = index.get_tf(args.doc_id, args.term)
+                processed_terms = process_text(args.term)
+                if len(processed_terms) != 1:
+                    raise ValueError("Expected exactly one token for TF-IDF lookup")
+                term = processed_terms[0]
+                total_doc_count = len(index.docmap)
+                term_match_doc_count = len(index.get_documents(term))
+                idf = math.log((total_doc_count + 1) / (term_match_doc_count + 1))
+                tf_idf = tf_count * idf
+                print(f"TF-IDF score of '{args.term}' in document '{args.doc_id}': {tf_idf:.2f}")
+            except ValueError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
         case _:  # Default case for invalid commands
             parser.print_help()  # Show help information
 
