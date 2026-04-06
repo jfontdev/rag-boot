@@ -7,6 +7,7 @@ from collections import Counter
 
 from nltk.stem import PorterStemmer
 from lib.constants import (
+    BM25_B,
     BM25_IDF_DF_OFFSET,
     BM25_IDF_LOG_OFFSET,
     BM25_K1,
@@ -16,6 +17,9 @@ from lib.constants import (
 
 # Get the directory of the current script to construct relative paths
 script_dir = os.path.dirname(os.path.abspath(__file__))
+
+# Shared cache directory used for persisted index artifacts.
+CACHE_DIR = os.path.join(script_dir, '../..', 'cache')
 
 # Construct the path to the movies.json file located in the data directory
 data_path = os.path.join(script_dir, '../..', 'data', 'movies.json')
@@ -118,6 +122,8 @@ class InvertedIndex:
         self.index = {}  # dict[str, set[int]]: token -> set of document IDs
         self.docmap = {}  # dict[int, dict]: document ID -> movie object
         self.term_frequencies = {}  # dict[int, Counter]: document ID -> token counts
+        self.doc_lengths = {}  # dict[int, int]: document ID -> total processed token count
+        self.doc_lengths_path = os.path.join(CACHE_DIR, 'doc_lengths.pkl')
 
     def __add_document(self, doc_id, text):
         """
@@ -131,6 +137,8 @@ class InvertedIndex:
         """
         tokens = process_text(text)
         self.term_frequencies.setdefault(doc_id, Counter())
+        # BM25 length normalization uses total tokenized document length.
+        self.doc_lengths[doc_id] = len(tokenize(text))
         for token in tokens:
             if token not in self.index:
                 self.index[token] = set()
@@ -166,15 +174,28 @@ class InvertedIndex:
         token = tokens[0]
         return self.term_frequencies.get(doc_id, Counter()).get(token, 0)
 
-    def get_bm25_tf(self, doc_id, term, k1=BM25_K1):
+    def __get_avg_doc_length(self) -> float:
+        """Return the average processed token count across indexed documents."""
+        if not self.doc_lengths:
+            return 0.0
+        total_doc_length = sum(self.doc_lengths.values())
+        return total_doc_length / len(self.doc_lengths)
+
+    def get_bm25_tf(self, doc_id, term, k1=BM25_K1, b=BM25_B):
         """Return BM25-saturated term frequency for a document term.
 
-        Uses the BM25 TF saturation formula:
-        (tf * (k1 + 1)) / (tf + k1)
+        Uses BM25 TF saturation with document-length normalization:
+        (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (doc_len / avg_doc_len)))
         where tf is the raw term frequency from get_tf.
         """
         tf = self.get_tf(doc_id, term)
-        return (tf * (k1 + 1)) / (tf + k1)
+        avg_doc_length = self.__get_avg_doc_length()
+        if avg_doc_length == 0.0:
+            return 0.0
+
+        doc_length = self.doc_lengths.get(doc_id, 0)
+        length_norm = 1 - b + b * (doc_length / avg_doc_length)
+        return (tf * (k1 + 1)) / (tf + k1 * length_norm)
 
     def get_bm25_idf(self, term: str) -> float:
         """Return the BM25 IDF score for a single term.
@@ -215,31 +236,33 @@ class InvertedIndex:
         Save the index, document map, and term frequencies to disk using pickle.
 
         Creates the cache directory if it doesn't exist.
-        Files saved: cache/index.pkl, cache/docmap.pkl, cache/term_frequencies.pkl
+        Files saved: cache/index.pkl, cache/docmap.pkl,
+        cache/term_frequencies.pkl, cache/doc_lengths.pkl
         """
-        cache_dir = os.path.join(script_dir, '../..', 'cache')
-        os.makedirs(cache_dir, exist_ok=True)
-        with open(os.path.join(cache_dir, 'index.pkl'), 'wb') as f:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(os.path.join(CACHE_DIR, 'index.pkl'), 'wb') as f:
             pickle.dump(self.index, f)
-        with open(os.path.join(cache_dir, 'docmap.pkl'), 'wb') as f:
+        with open(os.path.join(CACHE_DIR, 'docmap.pkl'), 'wb') as f:
             pickle.dump(self.docmap, f)
         # Persist raw term frequency counters for each indexed document.
-        with open(os.path.join(cache_dir, 'term_frequencies.pkl'), 'wb') as f:
+        with open(os.path.join(CACHE_DIR, 'term_frequencies.pkl'), 'wb') as f:
             pickle.dump(self.term_frequencies, f)
+        with open(self.doc_lengths_path, 'wb') as f:
+            pickle.dump(self.doc_lengths, f)
 
     def load(self):
         """
         Load the index and document map from disk using pickle.
 
-        Files loaded: cache/index.pkl and cache/docmap.pkl
+        Files loaded: cache/index.pkl, cache/docmap.pkl,
+        cache/term_frequencies.pkl, and cache/doc_lengths.pkl
 
         Raises:
             FileNotFoundError: If either index.pkl or docmap.pkl doesn't exist
         """
-        cache_dir = os.path.join(script_dir, '../..', 'cache')
-        index_path = os.path.join(cache_dir, 'index.pkl')
-        docmap_path = os.path.join(cache_dir, 'docmap.pkl')
-        term_freq_path = os.path.join(cache_dir, 'term_frequencies.pkl')
+        index_path = os.path.join(CACHE_DIR, 'index.pkl')
+        docmap_path = os.path.join(CACHE_DIR, 'docmap.pkl')
+        term_freq_path = os.path.join(CACHE_DIR, 'term_frequencies.pkl')
 
         if not os.path.exists(index_path):
             raise FileNotFoundError(f"Index file not found: {index_path}")
@@ -247,6 +270,8 @@ class InvertedIndex:
             raise FileNotFoundError(f"Document map file not found: {docmap_path}")
         if not os.path.exists(term_freq_path):
             raise FileNotFoundError(f"Term frequencies file not found: {term_freq_path}")
+        if not os.path.exists(self.doc_lengths_path):
+            raise FileNotFoundError(f"Document lengths file not found: {self.doc_lengths_path}")
 
         with open(index_path, 'rb') as f:
             self.index = pickle.load(f)
@@ -254,6 +279,8 @@ class InvertedIndex:
             self.docmap = pickle.load(f)
         with open(term_freq_path, 'rb') as f:
             self.term_frequencies = pickle.load(f)
+        with open(self.doc_lengths_path, 'rb') as f:
+            self.doc_lengths = pickle.load(f)
 
 
 def bm25_idf_command(term: str) -> float:
@@ -263,8 +290,8 @@ def bm25_idf_command(term: str) -> float:
     return index.get_bm25_idf(term)
 
 
-def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1) -> float:
+def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B) -> float:
     """Load the index from disk and return BM25 TF for a document term."""
     index = InvertedIndex()
     index.load()
-    return index.get_bm25_tf(doc_id, term, k1)
+    return index.get_bm25_tf(doc_id, term, k1, b)
