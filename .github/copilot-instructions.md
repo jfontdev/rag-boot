@@ -12,3 +12,4 @@ Key points for Copilot and reviewers:
 - Use simple persistence with `pickle` in the `cache/` directory for the inverted index, document map, and term frequencies.
 - Add CLI helpers that demonstrate how to build, query, and inspect the index.
 - When making updates, explain what the code does and why it is useful for learning RAG.
+- Keep documentation current after each task: update both `README.md` and `.github/copilot-instructions.md` when project behavior or capabilities change.
