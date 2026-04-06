@@ -11,7 +11,13 @@ from lib.constants import (
     MAX_SEARCH_RESULTS,
     SCORE_DECIMAL_PLACES,
 )
-from lib.data_parsing import process_text, InvertedIndex, bm25_idf_command, bm25_tf_command  # Import helpers from data_parsing
+from lib.data_parsing import (
+    process_text,
+    InvertedIndex,
+    bm25_idf_command,
+    bm25_tf_command,
+    bm25_search_command,
+)  # Import helpers from data_parsing
 
 def main():
     """
@@ -52,6 +58,11 @@ def main():
     bm25_tf_parser.add_argument('term', type=str, help='Term to get BM25 TF score for')
     bm25_tf_parser.add_argument('k1', type=float, nargs='?', default=BM25_K1, help='Tunable BM25 K1 parameter')
     bm25_tf_parser.add_argument('b', type=float, nargs='?', default=BM25_B, help='Tunable BM25 b parameter')
+
+    # Define the 'bm25search' subcommand
+    bm25search_parser = subparsers.add_parser('bm25search', help='Search movies using full BM25 scoring')
+    bm25search_parser.add_argument('query', type=str, help='Search query')
+    bm25search_parser.add_argument('--limit', type=int, default=MAX_SEARCH_RESULTS, help='Maximum results to return')
 
     args = parser.parse_args()  # Parse command-line arguments
 
@@ -164,6 +175,26 @@ def main():
                     f"BM25 TF score of '{args.term}' in document '{args.doc_id}': "
                     f"{bm25tf:.{SCORE_DECIMAL_PLACES}f}"
                 )
+            except (FileNotFoundError, ValueError) as e:
+                print(f"Error: {e}")
+                sys.exit(EXIT_FAILURE_CODE)
+        case 'bm25search':  # Handle the bm25search command
+            try:
+                if args.limit < EXPECTED_SINGLE_TOKEN_COUNT:
+                    raise ValueError('Limit must be at least 1')
+
+                results = bm25_search_command(args.query, args.limit)
+                if not results:
+                    print('No results found.')
+                else:
+                    index = InvertedIndex()
+                    index.load()
+                    for i, (doc_id, score) in enumerate(results, EXPECTED_SINGLE_TOKEN_COUNT):
+                        title = index.docmap[doc_id]['title']
+                        print(
+                            f"{i}. ({doc_id}) {title} - Score: "
+                            f"{score:.{SCORE_DECIMAL_PLACES}f}"
+                        )
             except (FileNotFoundError, ValueError) as e:
                 print(f"Error: {e}")
                 sys.exit(EXIT_FAILURE_CODE)
