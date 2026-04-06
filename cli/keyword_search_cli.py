@@ -3,6 +3,7 @@ import sys
 import math
 
 from lib.constants import (
+    BM25_B,
     BM25_K1,
     EXIT_FAILURE_CODE,
     EXPECTED_SINGLE_TOKEN_COUNT,
@@ -50,6 +51,7 @@ def main():
     bm25_tf_parser.add_argument('doc_id', type=int, help='Document ID')
     bm25_tf_parser.add_argument('term', type=str, help='Term to get BM25 TF score for')
     bm25_tf_parser.add_argument('k1', type=float, nargs='?', default=BM25_K1, help='Tunable BM25 K1 parameter')
+    bm25_tf_parser.add_argument('b', type=float, nargs='?', default=BM25_B, help='Tunable BM25 b parameter')
 
     args = parser.parse_args()  # Parse command-line arguments
 
@@ -157,7 +159,7 @@ def main():
                 sys.exit(EXIT_FAILURE_CODE)
         case 'bm25tf':  # Handle the bm25tf command
             try:
-                bm25tf = bm25_tf_command(args.doc_id, args.term, args.k1)
+                bm25tf = bm25_tf_command(args.doc_id, args.term, args.k1, args.b)
                 print(
                     f"BM25 TF score of '{args.term}' in document '{args.doc_id}': "
                     f"{bm25tf:.{SCORE_DECIMAL_PLACES}f}"

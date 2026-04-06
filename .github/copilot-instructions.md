@@ -9,8 +9,9 @@ Key points for Copilot and reviewers:
 - The goal is to learn about retrieval-augmented generation (RAG) by implementing a simple search/indexing system over movie data.
 - Keep changes easy to follow and educational rather than overly clever.
 - Favor clear, explicit comments around indexing, tokenization, and term frequency logic.
-- Use simple persistence with `pickle` in the `cache/` directory for the inverted index, document map, and term frequencies.
+- Use simple persistence with `pickle` in the `cache/` directory for the inverted index, document map, term frequencies, and document lengths.
 - Centralize meaningful numeric defaults and formula offsets in `cli/lib/constants.py`, and document their values in `README.md`.
-- Add CLI helpers that demonstrate how to build, query, and inspect the index, including TF, IDF, TF-IDF, BM25 IDF, and BM25 TF saturation scoring commands.
+- Add CLI helpers that demonstrate how to build, query, and inspect the index, including TF, IDF, TF-IDF, BM25 IDF, and BM25 TF scoring commands with saturation and document-length normalization.
+- BM25 TF examples should include both `k1` saturation and `b` document-length normalization with average document length, and show explicit `b` usage for normalized runs.
 - When making updates, explain what the code does and why it is useful for learning RAG.
 - Keep documentation current after each task: update both `README.md` and `.github/copilot-instructions.md` when project behavior or capabilities change.
