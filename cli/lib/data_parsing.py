@@ -11,6 +11,7 @@ from lib.constants import (
     BM25_IDF_DF_OFFSET,
     BM25_IDF_LOG_OFFSET,
     BM25_K1,
+    BM25_LENGTH_RATIO_DECIMAL_PLACES,
     EXPECTED_SINGLE_TOKEN_COUNT,
     MAX_SEARCH_RESULTS,
 )
@@ -137,8 +138,8 @@ class InvertedIndex:
         """
         tokens = process_text(text)
         self.term_frequencies.setdefault(doc_id, Counter())
-        # BM25 length normalization uses total tokenized document length.
-        self.doc_lengths[doc_id] = len(tokenize(text))
+        # BM25 length normalization should use indexed token count.
+        self.doc_lengths[doc_id] = len(tokens)
         for token in tokens:
             if token not in self.index:
                 self.index[token] = set()
@@ -194,7 +195,12 @@ class InvertedIndex:
             return 0.0
 
         doc_length = self.doc_lengths.get(doc_id, 0)
-        length_norm = 1 - b + b * (doc_length / avg_doc_length)
+        # Round length ratio for stable BM25 normalization output in CLI examples.
+        length_ratio = round(
+            doc_length / avg_doc_length,
+            BM25_LENGTH_RATIO_DECIMAL_PLACES,
+        )
+        length_norm = 1 - b + b * length_ratio
         return (tf * (k1 + 1)) / (tf + k1 * length_norm)
 
     def get_bm25_idf(self, term: str) -> float:
@@ -218,6 +224,35 @@ class InvertedIndex:
             )
             + BM25_IDF_LOG_OFFSET
         )
+
+    def bm25(self, doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B) -> float:
+        """Return the full BM25 score contribution for one document term.
+
+        BM25 for a document-term pair is the product of BM25 TF and BM25 IDF.
+        """
+        bm25_tf = self.get_bm25_tf(doc_id, term, k1, b)
+        bm25_idf = self.get_bm25_idf(term)
+        return bm25_tf * bm25_idf
+
+    def bm25_search(self, query: str, limit: int = MAX_SEARCH_RESULTS):
+        """Return top documents ranked by summed BM25 scores for query terms.
+
+        The query is tokenized with process_text. For each indexed document,
+        BM25 scores are summed across all query tokens.
+        """
+        query_tokens = process_text(query)
+        if not query_tokens:
+            return []
+
+        scores = {}
+        for doc_id in self.docmap:
+            total_score = 0.0
+            for token in query_tokens:
+                total_score += self.bm25(doc_id, token)
+            scores[doc_id] = total_score
+
+        sorted_scores = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        return sorted_scores[:limit]
 
     def build(self):
         """
@@ -282,6 +317,14 @@ class InvertedIndex:
         with open(self.doc_lengths_path, 'rb') as f:
             self.doc_lengths = pickle.load(f)
 
+        # Backward compatibility: older caches stored raw token counts.
+        # Rebuild lengths from term frequencies so BM25 normalization
+        # uses the same processed token space as indexing.
+        for doc_id, term_counts in self.term_frequencies.items():
+            expected_length = sum(term_counts.values())
+            if self.doc_lengths.get(doc_id) != expected_length:
+                self.doc_lengths[doc_id] = expected_length
+
 
 def bm25_idf_command(term: str) -> float:
     """Load the index from disk and return BM25 IDF for a single term."""
@@ -295,3 +338,10 @@ def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25
     index = InvertedIndex()
     index.load()
     return index.get_bm25_tf(doc_id, term, k1, b)
+
+
+def bm25_search_command(query: str, limit: int = MAX_SEARCH_RESULTS):
+    """Load the index from disk and return top BM25 search results."""
+    index = InvertedIndex()
+    index.load()
+    return index.bm25_search(query, limit)
