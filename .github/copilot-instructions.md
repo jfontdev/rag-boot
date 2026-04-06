@@ -17,5 +17,7 @@ Key points for Copilot and reviewers:
 - BM25 document length normalization should use processed/indexed token counts so length stats align with term-frequency counters.
 - BM25 TF normalization should round the document-length ratio (`doc_len / avg_doc_len`) to a documented precision constant before applying `b` normalization.
 - Keep semantic search work isolated in `cli/semantic_search_cli.py` as a dedicated CLI entrypoint for embedding-based retrieval tasks.
+- Semantic embedding setup should use `sentence-transformers` with `all-MiniLM-L6-v2` in `cli/lib/semantic_search.py` through a `SemanticSearch` class wrapper.
+- Expose a semantic CLI `verify` command that instantiates `SemanticSearch` and prints model string representation plus `max_seq_length` for local setup checks.
 - When making updates, explain what the code does and why it is useful for learning RAG.
 - Keep documentation current after each task: update both `README.md` and `.github/copilot-instructions.md` when project behavior or capabilities change.
