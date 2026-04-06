@@ -1,0 +1,14 @@
+# Copilot Instructions
+
+This repository is a learning project based on the Boot.dev course:
+https://www.boot.dev/courses/learn-retrieval-augmented-generation
+
+Key points for Copilot and reviewers:
+
+- The project is being built incrementally, with complexity added step by step.
+- The goal is to learn about retrieval-augmented generation (RAG) by implementing a simple search/indexing system over movie data.
+- Keep changes easy to follow and educational rather than overly clever.
+- Favor clear, explicit comments around indexing, tokenization, and term frequency logic.
+- Use simple persistence with `pickle` in the `cache/` directory for the inverted index, document map, and term frequencies.
+- Add CLI helpers that demonstrate how to build, query, and inspect the index.
+- When making updates, explain what the code does and why it is useful for learning RAG.
