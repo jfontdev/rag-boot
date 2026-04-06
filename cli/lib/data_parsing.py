@@ -6,6 +6,13 @@ import math
 from collections import Counter
 
 from nltk.stem import PorterStemmer
+from lib.constants import (
+    BM25_IDF_DF_OFFSET,
+    BM25_IDF_LOG_OFFSET,
+    BM25_K1,
+    EXPECTED_SINGLE_TOKEN_COUNT,
+    MAX_SEARCH_RESULTS,
+)
 
 # Get the directory of the current script to construct relative paths
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -71,13 +78,15 @@ def process_text(text):
 def search_movies(query):
     """
     Search for movies whose titles contain the given query string (case-insensitive).
-    Returns up to 5 movie titles that match, ordered by their ID (which corresponds to the order in the data).
+    Returns up to MAX_SEARCH_RESULTS movie titles that match,
+    ordered by their ID (which corresponds to the order in the data).
 
     Args:
         query (str): The search query string.
 
     Returns:
-        list: A list of up to 5 movie titles that contain the query in their title.
+        list: A list of up to MAX_SEARCH_RESULTS movie titles that contain
+            the query in their title.
     """
     query_tokens = process_text(query)
     results = []
@@ -90,7 +99,7 @@ def search_movies(query):
             for title_token in title_tokens
         ):
             results.append(movie['title'])
-            if len(results) >= 5:
+            if len(results) >= MAX_SEARCH_RESULTS:
                 break
 
     return results
@@ -152,10 +161,20 @@ class InvertedIndex:
         exception because TF lookup is defined for a single term only.
         """
         tokens = process_text(term)
-        if len(tokens) != 1:
+        if len(tokens) != EXPECTED_SINGLE_TOKEN_COUNT:
             raise ValueError("Expected exactly one token for term frequency lookup")
         token = tokens[0]
         return self.term_frequencies.get(doc_id, Counter()).get(token, 0)
+
+    def get_bm25_tf(self, doc_id, term, k1=BM25_K1):
+        """Return BM25-saturated term frequency for a document term.
+
+        Uses the BM25 TF saturation formula:
+        (tf * (k1 + 1)) / (tf + k1)
+        where tf is the raw term frequency from get_tf.
+        """
+        tf = self.get_tf(doc_id, term)
+        return (tf * (k1 + 1)) / (tf + k1)
 
     def get_bm25_idf(self, term: str) -> float:
         """Return the BM25 IDF score for a single term.
@@ -165,14 +184,18 @@ class InvertedIndex:
         where N is total document count and df is document frequency.
         """
         tokens = process_text(term)
-        if len(tokens) != 1:
+        if len(tokens) != EXPECTED_SINGLE_TOKEN_COUNT:
             raise ValueError("Expected exactly one token for BM25 IDF lookup")
 
         token = tokens[0]
         total_doc_count = len(self.docmap)
         term_match_doc_count = len(self.get_documents(token))
         return math.log(
-            ((total_doc_count - term_match_doc_count + 0.5) / (term_match_doc_count + 0.5)) + 1
+            (
+                (total_doc_count - term_match_doc_count + BM25_IDF_DF_OFFSET)
+                / (term_match_doc_count + BM25_IDF_DF_OFFSET)
+            )
+            + BM25_IDF_LOG_OFFSET
         )
 
     def build(self):
@@ -238,3 +261,10 @@ def bm25_idf_command(term: str) -> float:
     index = InvertedIndex()
     index.load()
     return index.get_bm25_idf(term)
+
+
+def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1) -> float:
+    """Load the index from disk and return BM25 TF for a document term."""
+    index = InvertedIndex()
+    index.load()
+    return index.get_bm25_tf(doc_id, term, k1)
