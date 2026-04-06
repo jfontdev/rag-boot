@@ -2,7 +2,15 @@ import argparse
 import sys
 import math
 
-from lib.data_parsing import process_text, InvertedIndex, bm25_idf_command  # Import helpers from data_parsing
+from lib.constants import (
+    BM25_K1,
+    EXIT_FAILURE_CODE,
+    EXPECTED_SINGLE_TOKEN_COUNT,
+    IDF_SMOOTHING_OFFSET,
+    MAX_SEARCH_RESULTS,
+    SCORE_DECIMAL_PLACES,
+)
+from lib.data_parsing import process_text, InvertedIndex, bm25_idf_command, bm25_tf_command  # Import helpers from data_parsing
 
 def main():
     """
@@ -37,6 +45,12 @@ def main():
     bm25_idf_parser = subparsers.add_parser('bm25idf', help='Get BM25 IDF score for a given term')
     bm25_idf_parser.add_argument('term', type=str, help='Term to get BM25 IDF score for')
 
+    # Define the 'bm25tf' subcommand
+    bm25_tf_parser = subparsers.add_parser('bm25tf', help='Get BM25 TF score for a given document ID and term')
+    bm25_tf_parser.add_argument('doc_id', type=int, help='Document ID')
+    bm25_tf_parser.add_argument('term', type=str, help='Term to get BM25 TF score for')
+    bm25_tf_parser.add_argument('k1', type=float, nargs='?', default=BM25_K1, help='Tunable BM25 K1 parameter')
+
     args = parser.parse_args()  # Parse command-line arguments
 
     match args.command:  # Match the command provided
@@ -47,7 +61,7 @@ def main():
                 index.load()
             except FileNotFoundError as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
 
             # Process query tokens and get matching documents
             query_tokens = process_text(args.query)
@@ -55,14 +69,14 @@ def main():
             for token in query_tokens:
                 doc_ids = index.get_documents(token)
                 matched_docs.update(doc_ids)
-                if len(matched_docs) >= 5:
+                if len(matched_docs) >= MAX_SEARCH_RESULTS:
                     break
 
-            # Limit to 5 results
-            matched_docs = sorted(list(matched_docs))[:5]
+            # Limit to MAX_SEARCH_RESULTS results.
+            matched_docs = sorted(list(matched_docs))[:MAX_SEARCH_RESULTS]
 
             if matched_docs:
-                for i, doc_id in enumerate(matched_docs, 1):
+                for i, doc_id in enumerate(matched_docs, EXPECTED_SINGLE_TOKEN_COUNT):
                     title = index.docmap[doc_id]['title']
                     print(f'{i}. {title} (ID: {doc_id})')
             else:
@@ -77,7 +91,7 @@ def main():
                 index.load()
             except FileNotFoundError as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
 
             try:
                 tf_count = index.get_tf(args.doc_id, args.term)
@@ -85,50 +99,72 @@ def main():
                 print(tf_count)
             except ValueError as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
         case 'idf':  # Handle the idf command
             index = InvertedIndex()
             try:
                 index.load()
             except FileNotFoundError as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
 
             processed_terms = process_text(args.term)
-            term = processed_terms[0] if len(processed_terms) == 1 else ''
+            term = processed_terms[0] if len(processed_terms) == EXPECTED_SINGLE_TOKEN_COUNT else ''
             total_doc_count = len(index.docmap)
             term_match_doc_count = len(index.get_documents(term))
-            idf = math.log((total_doc_count + 1) / (term_match_doc_count + 1))
-            print(f"Inverse document frequency of '{args.term}': {idf:.2f}")
+            idf = math.log(
+                (total_doc_count + IDF_SMOOTHING_OFFSET)
+                / (term_match_doc_count + IDF_SMOOTHING_OFFSET)
+            )
+            print(
+                f"Inverse document frequency of '{args.term}': "
+                f"{idf:.{SCORE_DECIMAL_PLACES}f}"
+            )
         case 'tfidf':  # Handle the tfidf command
             index = InvertedIndex()
             try:
                 index.load()
             except FileNotFoundError as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
 
             try:
                 tf_count = index.get_tf(args.doc_id, args.term)
                 processed_terms = process_text(args.term)
-                if len(processed_terms) != 1:
+                if len(processed_terms) != EXPECTED_SINGLE_TOKEN_COUNT:
                     raise ValueError("Expected exactly one token for TF-IDF lookup")
                 term = processed_terms[0]
                 total_doc_count = len(index.docmap)
                 term_match_doc_count = len(index.get_documents(term))
-                idf = math.log((total_doc_count + 1) / (term_match_doc_count + 1))
+                idf = math.log(
+                    (total_doc_count + IDF_SMOOTHING_OFFSET)
+                    / (term_match_doc_count + IDF_SMOOTHING_OFFSET)
+                )
                 tf_idf = tf_count * idf
-                print(f"TF-IDF score of '{args.term}' in document '{args.doc_id}': {tf_idf:.2f}")
+                print(
+                    f"TF-IDF score of '{args.term}' in document '{args.doc_id}': "
+                    f"{tf_idf:.{SCORE_DECIMAL_PLACES}f}"
+                )
             except ValueError as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
         case 'bm25idf':  # Handle the bm25idf command
             try:
                 bm25idf = bm25_idf_command(args.term)
-                print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
+                print(f"BM25 IDF score of '{args.term}': {bm25idf:.{SCORE_DECIMAL_PLACES}f}")
             except (FileNotFoundError, ValueError) as e:
                 print(f"Error: {e}")
-                sys.exit(1)
+                sys.exit(EXIT_FAILURE_CODE)
+        case 'bm25tf':  # Handle the bm25tf command
+            try:
+                bm25tf = bm25_tf_command(args.doc_id, args.term, args.k1)
+                print(
+                    f"BM25 TF score of '{args.term}' in document '{args.doc_id}': "
+                    f"{bm25tf:.{SCORE_DECIMAL_PLACES}f}"
+                )
+            except (FileNotFoundError, ValueError) as e:
+                print(f"Error: {e}")
+                sys.exit(EXIT_FAILURE_CODE)
         case _:  # Default case for invalid commands
             parser.print_help()  # Show help information
 
