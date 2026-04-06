@@ -10,9 +10,9 @@ The implementation starts with a simple inverted index over movie data, and adds
 - `idf`: return the inverse document frequency of a term
 - `tfidf`: return the TF-IDF score for a token in a specific document
 - `bm25idf`: return the BM25 IDF score for a term using the stabilized formula `log((N - df + 0.5) / (df + 0.5) + 1)`
-- `bm25tf`: return the BM25-saturated term frequency for a token in a specific document using `(tf * (k1 + 1)) / (tf + k1)` (default `k1=1.5`)
+- `bm25tf`: return the BM25 term-frequency component with saturation and document-length normalization using `(tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (doc_len / avg_doc_len)))` (defaults `k1=1.5`, `b=0.75`; CLI usage: `bm25tf <doc_id> <term> [k1] [b]`)
 
-Cache files are stored in `cache/` using `pickle` so the index can be reloaded quickly.
+Cache files are stored in `cache/` using `pickle` so the index can be reloaded quickly (`index.pkl`, `docmap.pkl`, `term_frequencies.pkl`, and `doc_lengths.pkl`). BM25 document length is tracked as token count after normalization/tokenization (before stop-word filtering and stemming).
 
 ## Constants
 
@@ -25,6 +25,7 @@ and CLI behavior are easy to inspect and tune while learning.
 | `EXPECTED_SINGLE_TOKEN_COUNT` | `1` | Validation rule for APIs that require exactly one processed token. |
 | `IDF_SMOOTHING_OFFSET` | `1.0` | Smoothing used by basic IDF/TF-IDF: `log((N + 1) / (df + 1))`. |
 | `BM25_K1` | `1.5` | BM25 TF saturation control parameter. |
+| `BM25_B` | `0.75` | BM25 document-length normalization strength. |
 | `BM25_IDF_DF_OFFSET` | `0.5` | BM25 document-frequency stabilization term in IDF. |
 | `BM25_IDF_LOG_OFFSET` | `1.0` | BM25 IDF additive offset inside log expression. |
 | `SCORE_DECIMAL_PLACES` | `2` | Decimal precision for printed scoring output in CLI commands. |
