@@ -19,6 +19,11 @@ def main():
     # Define the 'build' subcommand
     build_parser = subparsers.add_parser('build', help='Build the inverted index')
 
+    # Define the 'tf' subcommand
+    tf_parser = subparsers.add_parser('tf', help='Print term frequency for a document')
+    tf_parser.add_argument('doc_id', type=int, help='Document ID')
+    tf_parser.add_argument('term', type=str, help='Term to look up')
+
     args = parser.parse_args()  # Parse command-line arguments
 
     match args.command:  # Match the command provided
@@ -53,6 +58,21 @@ def main():
             index = InvertedIndex()
             index.build()
             index.save()
+        case 'tf':  # Handle the tf command
+            index = InvertedIndex()
+            try:
+                index.load()
+            except FileNotFoundError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
+
+            try:
+                tf_count = index.get_tf(args.doc_id, args.term)
+                # Print the raw term frequency for the document; prints 0 if missing.
+                print(tf_count)
+            except ValueError as e:
+                print(f"Error: {e}")
+                sys.exit(1)
         case _:  # Default case for invalid commands
             parser.print_help()  # Show help information
 

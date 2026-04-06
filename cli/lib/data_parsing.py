@@ -2,6 +2,7 @@ import json
 import os
 import string
 import pickle
+from collections import Counter
 
 from nltk.stem import PorterStemmer
 
@@ -103,9 +104,10 @@ class InvertedIndex:
     """
 
     def __init__(self):
-        """Initialize the inverted index and document map."""
+        """Initialize the inverted index, document map, and term frequencies."""
         self.index = {}  # dict[str, set[int]]: token -> set of document IDs
         self.docmap = {}  # dict[int, dict]: document ID -> movie object
+        self.term_frequencies = {}  # dict[int, Counter]: document ID -> token counts
 
     def __add_document(self, doc_id, text):
         """
@@ -118,10 +120,13 @@ class InvertedIndex:
             text (str): The text content to index
         """
         tokens = process_text(text)
+        self.term_frequencies.setdefault(doc_id, Counter())
         for token in tokens:
             if token not in self.index:
                 self.index[token] = set()
             self.index[token].add(doc_id)
+            # Increment the term frequency counter for this document and token.
+            self.term_frequencies[doc_id][token] += 1
 
     def get_documents(self, term):
         """
@@ -138,6 +143,19 @@ class InvertedIndex:
             return sorted(list(self.index[term]))
         return []
 
+    def get_tf(self, doc_id, term):
+        """Return the frequency of a single term in the given document.
+
+        This method tokenizes the supplied term and assumes exactly one
+        token is provided. If more than one token is detected, it raises an
+        exception because TF lookup is defined for a single term only.
+        """
+        tokens = process_text(term)
+        if len(tokens) != 1:
+            raise ValueError("Expected exactly one token for term frequency lookup")
+        token = tokens[0]
+        return self.term_frequencies.get(doc_id, Counter()).get(token, 0)
+
     def build(self):
         """
         Build the inverted index from all movies in the dataset.
@@ -152,10 +170,10 @@ class InvertedIndex:
 
     def save(self):
         """
-        Save the index and document map to disk using pickle.
+        Save the index, document map, and term frequencies to disk using pickle.
 
         Creates the cache directory if it doesn't exist.
-        Files saved: cache/index.pkl and cache/docmap.pkl
+        Files saved: cache/index.pkl, cache/docmap.pkl, cache/term_frequencies.pkl
         """
         cache_dir = os.path.join(script_dir, '../..', 'cache')
         os.makedirs(cache_dir, exist_ok=True)
@@ -163,6 +181,9 @@ class InvertedIndex:
             pickle.dump(self.index, f)
         with open(os.path.join(cache_dir, 'docmap.pkl'), 'wb') as f:
             pickle.dump(self.docmap, f)
+        # Persist raw term frequency counters for each indexed document.
+        with open(os.path.join(cache_dir, 'term_frequencies.pkl'), 'wb') as f:
+            pickle.dump(self.term_frequencies, f)
 
     def load(self):
         """
@@ -176,13 +197,18 @@ class InvertedIndex:
         cache_dir = os.path.join(script_dir, '../..', 'cache')
         index_path = os.path.join(cache_dir, 'index.pkl')
         docmap_path = os.path.join(cache_dir, 'docmap.pkl')
+        term_freq_path = os.path.join(cache_dir, 'term_frequencies.pkl')
 
         if not os.path.exists(index_path):
             raise FileNotFoundError(f"Index file not found: {index_path}")
         if not os.path.exists(docmap_path):
             raise FileNotFoundError(f"Document map file not found: {docmap_path}")
+        if not os.path.exists(term_freq_path):
+            raise FileNotFoundError(f"Term frequencies file not found: {term_freq_path}")
 
         with open(index_path, 'rb') as f:
             self.index = pickle.load(f)
         with open(docmap_path, 'rb') as f:
             self.docmap = pickle.load(f)
+        with open(term_freq_path, 'rb') as f:
+            self.term_frequencies = pickle.load(f)
